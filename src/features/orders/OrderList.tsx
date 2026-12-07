@@ -5,7 +5,7 @@ import { Card, CardContent } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
 import { Button } from '@/components/ui/Button'
 import { Search, Plus, Clock, CheckCircle2, PackageOpen, Trash2, ChevronRight, XCircle, ChefHat } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useDebounce } from '@/hooks/useDebounce'
 import { format } from 'date-fns'
@@ -31,8 +31,8 @@ export function OrderList() {
   const [searchTerm, setSearchTerm] = useState('')
   const debouncedSearch = useDebounce(searchTerm, 300)
 
-  const { data: orders, isLoading } = useQuery({
-    queryKey: ['orders', debouncedSearch],
+  const { data: allOrders, isLoading } = useQuery({
+    queryKey: ['orders'],
     queryFn: async () => {
       let query = supabase
         .from('orders')
@@ -43,24 +43,23 @@ export function OrderList() {
         `)
         .order('created_at', { ascending: false })
 
-      // Basic local filter emulation for search term
       const { data, error } = await query
       if (error) throw error
-      
-      let filtered = data as any[]
-      if (debouncedSearch) {
-        const lower = debouncedSearch.toLowerCase()
-        filtered = filtered.filter(o => 
-          o.order_number.toString().includes(lower) || 
-          (o.customers?.name && o.customers.name.toLowerCase().includes(lower))
-        )
-      }
-      return filtered
+      return data as any[]
     }
   })
 
-  const pendingCount = orders?.filter(o => o.status === 'PENDING' || o.status === 'PREPARING').length || 0
-  const completedToday = orders?.filter(o => o.status === 'DELIVERED' && new Date(o.created_at).toDateString() === new Date().toDateString()).length || 0
+  // Search is client-side: one fetch, no refetch per keystroke
+  const orders = useMemo(() => {
+    if (!allOrders || !debouncedSearch.trim()) return allOrders
+    const lower = debouncedSearch.trim().toLowerCase().replace(/^#/, '')
+    return allOrders.filter(o =>
+      String(o.order_number).includes(lower) ||
+      (o.customers?.name && o.customers.name.toLowerCase().includes(lower)))
+  }, [allOrders, debouncedSearch])
+
+  const pendingCount = allOrders?.filter(o => o.status === 'PENDING' || o.status === 'PREPARING').length || 0
+  const completedToday = allOrders?.filter(o => o.status === 'DELIVERED' && new Date(o.created_at).toDateString() === new Date().toDateString()).length || 0
 
   return (
     <div className="p-4 md:p-8 max-w-7xl mx-auto space-y-6 animate-in fade-in duration-500">
@@ -84,7 +83,7 @@ export function OrderList() {
             </div>
             <div>
               <p className="text-[10px] md:text-sm font-medium text-gray-500">Total</p>
-              <p className="text-base sm:text-2xl font-bold text-gray-900 leading-none mt-0.5">{isLoading ? '-' : orders?.length || 0}</p>
+              <p className="text-base sm:text-2xl font-bold text-gray-900 leading-none mt-0.5">{isLoading ? '-' : allOrders?.length || 0}</p>
             </div>
           </CardContent>
         </Card>
@@ -107,14 +106,14 @@ export function OrderList() {
               <CheckCircle2 className="w-5 h-5 md:w-6 md:h-6" />
             </div>
             <div>
-              <p className="text-[10px] md:text-sm font-medium text-gray-500">Delivered</p>
+              <p className="text-[10px] md:text-sm font-medium text-gray-500">Delivered today</p>
               <p className="text-base sm:text-2xl font-bold text-gray-900 leading-none mt-0.5">{isLoading ? '-' : completedToday}</p>
             </div>
           </CardContent>
         </Card>
       </div>
 
-      <div className="bg-white/ rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
         <div className="p-4 border-b border-gray-100 bg-gray-50/50">
           <div className="relative max-w-md">
             <Search className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-400" />
@@ -137,7 +136,7 @@ export function OrderList() {
               <PackageOpen className="w-10 h-10 text-gray-400" />
             </div>
             <h3 className="text-lg font-medium text-gray-900 mb-1">No orders found</h3>
-            <p className="text-gray-500 max-w-sm mx-auto">Create a new order to get started processing sales.</p>
+            <p className="text-gray-500 max-w-sm mx-auto">{debouncedSearch ? `Nothing matches “${debouncedSearch}”.` : 'Create a new order to get started processing sales.'}</p>
           </div>
         ) : (
           
@@ -152,8 +151,8 @@ export function OrderList() {
                 >
                   <div className="flex justify-between items-start mb-3">
                     <div className="flex items-center gap-2">
-                      <div className="h-10 w-10 bg-[#f4e8d8] text-[#8b5a2b] rounded-xl flex items-center justify-center font-bold text-sm">
-                        #{order.order_number.toString().slice(-3)}
+                      <div className="min-h-10 min-w-10 px-2 bg-[#f4e8d8] text-[#8b5a2b] rounded-xl flex items-center justify-center font-bold text-sm">
+                        #{order.order_number}
                       </div>
                       <div>
                         <p className="font-semibold text-gray-900">{order.customers?.name || 'Walk-in Customer'}</p>
@@ -168,7 +167,7 @@ export function OrderList() {
                   <div className="flex justify-between items-center pt-3 border-t border-gray-50">
                     <div className="flex gap-2">
                       <span className={`inline-flex items-center px-2 py-1 rounded-md text-[10px] font-medium ${
-                        order.status === 'COMPLETED' ? 'bg-green-100 text-green-700' :
+                        (order.status === 'COMPLETED' || order.status === 'DELIVERED') ? 'bg-green-100 text-green-700' :
                         order.status === 'CANCELLED' ? 'bg-red-100 text-red-700' :
                         'bg-blue-100 text-blue-700'
                       }`}>
@@ -190,7 +189,8 @@ export function OrderList() {
                           deleteOrderMutation.mutate(order.id)
                         }
                       }}
-                      className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                      aria-label={`Delete order #${order.order_number}`}
+                      className="p-2.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -222,8 +222,8 @@ export function OrderList() {
                     >
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="flex items-center gap-3">
-                          <div className="h-10 w-10 bg-[#f4e8d8] text-[#8b5a2b] rounded-xl flex items-center justify-center font-bold text-sm group-hover:scale-105 transition-transform">
-                            #{order.order_number.toString().slice(-3)}
+                          <div className="min-h-10 min-w-10 px-2 bg-[#f4e8d8] text-[#8b5a2b] rounded-xl flex items-center justify-center font-bold text-sm group-hover:scale-105 transition-transform">
+                            #{order.order_number}
                           </div>
                         </div>
                       </td>
@@ -268,7 +268,8 @@ export function OrderList() {
                                 deleteOrderMutation.mutate(order.id)
                               }
                             }}
-                            className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                            aria-label={`Delete order #${order.order_number}`}
+                      className="p-2.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>

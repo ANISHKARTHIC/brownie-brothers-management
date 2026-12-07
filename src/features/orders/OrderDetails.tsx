@@ -61,23 +61,18 @@ export function OrderDetails() {
       if (error) throw error
       
       // Also log to order_status_history
-      await (supabase as any).from('order_status_history').insert([{
+      const { error: histError } = await (supabase as any).from('order_status_history').insert([{
         order_id: id!,
         status: newStatus
       }])
-      
-      // If delivered, logic to deduct inventory could go here (simplified)
-      if (newStatus === 'DELIVERED') {
-         // Logic for inventory transaction deduction can be implemented via RPC or trigger in a real production environment.
-         console.log("Order Delivered. Stock deduuction triggered.");
-      }
+      if (histError) console.error('Status history not recorded:', histError)
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['order', id] })
       queryClient.invalidateQueries({ queryKey: ['orders'] })
-      toast.success('Payment updated!')
-      toast.success('Status updated!')
-    }
+      toast.success('Status updated')
+    },
+    onError: (err: any) => toast.error(err.message || 'Could not update status'),
   })
 
   const updatePaymentMutation = useMutation({
@@ -89,18 +84,22 @@ export function OrderDetails() {
       if (error) throw error
       
       if (newPaymentStatus === 'PAID') {
-         await (supabase as any).from('payments').insert([{
-           order_id: id!,
-           amount: order?.total || 0,
-           method: 'CASH',
-           status: 'PAID'
-         }]);
+        // Avoid duplicate payment rows when toggled back and forth
+        const { data: existing } = await (supabase as any).from('payments').select('id').eq('order_id', id!).eq('status', 'PAID').limit(1)
+        if (!existing?.length) {
+          const { error: payErr } = await (supabase as any).from('payments').insert([{
+            order_id: id!, amount: order?.total || 0, method: 'CASH', status: 'PAID',
+          }])
+          if (payErr) throw payErr
+        }
       }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['order', id] })
       queryClient.invalidateQueries({ queryKey: ['orders'] })
-    }
+      toast.success('Payment updated')
+    },
+    onError: (err: any) => toast.error(err.message || 'Could not update payment'),
   })
 
   if (isLoading) {

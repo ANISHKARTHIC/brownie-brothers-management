@@ -102,6 +102,10 @@ export function OrderForm() {
       setError("Please add at least one item to the order.")
       return
     }
+    if (discount > subtotal) {
+      setError('Discount cannot be more than the subtotal.')
+      return
+    }
     
     setIsSubmitting(true)
     setError(null)
@@ -137,7 +141,6 @@ export function OrderForm() {
             total,
             payment_status: paymentStatus,
             delivery_type: deliveryType,
-            order_number: Math.floor(Math.random() * 10000) // Simplistic order number generation
           }
         ] as any)
         .select()
@@ -161,7 +164,11 @@ export function OrderForm() {
         .from('order_items')
         .insert(orderItems as any)
 
-      if (itemsError) throw itemsError
+      if (itemsError) {
+        // Don't leave an empty order behind
+        await supabase.from('orders').delete().eq('id', orderData.id)
+        throw itemsError
+      }
 
       // If Paid, create a payment record
       if (paymentStatus === 'PAID') {
@@ -176,7 +183,10 @@ export function OrderForm() {
             }
           ] as any)
           
-        if (paymentError) console.error("Could not record payment:", paymentError)
+        if (paymentError) {
+          console.error('Could not record payment:', paymentError)
+          toast.error('Order saved, but the payment record failed. Add it from the order page.')
+        }
       }
       
       toast.success('Order created successfully!')
@@ -194,7 +204,7 @@ export function OrderForm() {
   return (
     <div className="space-y-6 max-w-2xl mx-auto pb-12">
       <div className="flex items-center gap-4">
-        <button onClick={() => navigate(-1)} className="p-2 hover:bg-gray-100 rounded-full transition-colors">
+        <button onClick={() => navigate(-1)} aria-label="Back" className="p-2 hover:bg-gray-100 rounded-full transition-colors">
           <ArrowLeft className="h-6 w-6 text-gray-600" />
         </button>
         <h1 className="text-2xl font-bold text-gray-900">Create New Order</h1>
@@ -320,14 +330,17 @@ export function OrderForm() {
                         type="number" 
                         min="1" 
                         value={item.quantity} 
-                        onChange={e => handleUpdateQuantity(item.variantId, parseInt(e.target.value) || 1)}
+                        onChange={e => handleUpdateQuantity(item.variantId, Math.max(1, Math.floor(Number(e.target.value)) || 1))}
+                        inputMode="numeric"
+                        aria-label={`Quantity of ${item.name}`}
                         className="w-16 text-center"
                       />
-                      <p className="font-medium w-16 text-right">₹{item.quantity * item.unitPrice}</p>
+                      <p className="font-medium w-20 text-right">₹{(item.quantity * item.unitPrice).toFixed(2)}</p>
                       <button 
                         type="button"
                         onClick={() => handleRemoveItem(item.variantId)}
-                        className="text-red-500 hover:text-red-700 p-1"
+                        aria-label={`Remove ${item.name}`}
+                        className="text-red-500 hover:text-red-700 p-2"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>

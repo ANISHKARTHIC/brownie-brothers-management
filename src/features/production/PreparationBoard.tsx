@@ -7,8 +7,21 @@ import { format, startOfDay, endOfDay } from 'date-fns'
 import toast from 'react-hot-toast'
 import { useEffect, useState, useRef } from 'react'
 
-// A nice pleasant notification ding sound
-const NOTIFICATION_SOUND = 'https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3'
+// Short two-tone chime generated locally (no third-party asset, works offline)
+function chime() {
+  try {
+    const Ctx = window.AudioContext || (window as any).webkitAudioContext
+    const ctx = new Ctx()
+    ;[880, 1175].forEach((f, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain()
+      o.frequency.value = f; o.connect(g); g.connect(ctx.destination)
+      const t = ctx.currentTime + i * 0.15
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3)
+      o.start(t); o.stop(t + 0.32)
+    })
+    setTimeout(() => ctx.close(), 800)
+  } catch { /* audio blocked by browser policy */ }
+}
 
 function OrderTimer({ createdAt }: { createdAt: string }) {
   const [elapsed, setElapsed] = useState('')
@@ -42,13 +55,7 @@ function OrderTimer({ createdAt }: { createdAt: string }) {
 
 export function PreparationBoard() {
   const queryClient = useQueryClient()
-  const [previousPendingIds, setPreviousPendingIds] = useState<string[]>([])
-  const audioRef = useRef<HTMLAudioElement | null>(null)
-
-  useEffect(() => {
-    // Initialize audio object once
-    audioRef.current = new Audio(NOTIFICATION_SOUND)
-  }, [])
+  const seenPending = useRef<Set<string> | null>(null)
 
   // Fetch pending and preparing orders for TODAY ONLY
   const { data: activeOrders, isLoading } = useQuery({
@@ -87,23 +94,15 @@ export function PreparationBoard() {
     refetchInterval: 5000 // Poll every 5 seconds for snappy KDS updates
   })
 
-  // Detect new orders and play sound
+  // Detect new orders and play sound (first load only records what's already there)
   useEffect(() => {
-    if (activeOrders) {
-      const currentPendingIds = activeOrders.filter(o => o.status === 'PENDING').map(o => o.id)
-      
-      // If we have previous IDs, and there's a new one that wasn't there before
-      if (previousPendingIds.length > 0) {
-        const hasNewOrder = currentPendingIds.some(id => !previousPendingIds.includes(id))
-        if (hasNewOrder && audioRef.current) {
-          audioRef.current.play().catch(e => console.log('Audio play failed (browser policy):', e))
-          toast('New Order Arrived!', { icon: '🔔', style: { background: '#8b5a2b', color: '#fff' }})
-        }
-      }
-      
-      // Update previous list
-      setPreviousPendingIds(currentPendingIds)
+    if (!activeOrders) return
+    const current = activeOrders.filter(o => o.status === 'PENDING').map(o => o.id)
+    if (seenPending.current && current.some(id => !seenPending.current!.has(id))) {
+      chime()
+      toast('New order arrived!', { icon: '🔔' })
     }
+    seenPending.current = new Set(current)
   }, [activeOrders])
 
   // Update order status mutation
@@ -125,6 +124,8 @@ export function PreparationBoard() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['active_prep_orders_today'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard_orders'] })
+      queryClient.invalidateQueries({ queryKey: ['orders'] })
+      queryClient.invalidateQueries({ queryKey: ['order'] })
       toast.success('Order status updated')
     },
     onError: (err: any) => {

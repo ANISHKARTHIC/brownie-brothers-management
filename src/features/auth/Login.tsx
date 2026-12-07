@@ -62,25 +62,7 @@ export function Login() {
         } else if (signUpData.user?.identities?.length === 0) {
           setError("This email is already registered. Please sign in instead.")
         } else if (signUpData.user) {
-          // Automatically insert a profile for the new user as OWNER for testing purposes
-          try {
-            const { error: profileError } = await (supabase
-              .from('profiles')
-              .insert as any)([
-                { 
-                  id: signUpData.user.id, 
-                  role: 'OWNER', 
-                  full_name: data.fullName || 'New User' 
-                }
-              ])
-              
-            if (profileError) {
-              console.error("Profile creation error:", profileError)
-            }
-          } catch (e) {
-            console.error("Profile creation exception:", e)
-          }
-          
+          // Profile (STAFF) is created in ProfileSetup after first sign-in; roles are never self-assigned.
           setError("Account created! If you have 'Confirm email' enabled in Supabase, please check your inbox. Otherwise, you can now sign in.")
           setIsSignUp(false)
         }
