@@ -8,7 +8,7 @@ import toast from 'react-hot-toast'
 import { type Recipe, analyseRecipe, undoRecipe, useRefresh, useRecipes, useStockItems, useUseRecipe, useSaveRecipe, useDeleteRecipe, fmtQty } from './api'
 import { Spinner, SetupNotice } from './StockTab'
 
-const isTray = (r: Recipe) => /^\s*tray/i.test(r.yield_label)
+const isTray = (r: Recipe) => r.track_pieces
 const plural = (w: string) => (/(ch|sh|s|x)$/i.test(w) ? w + 'es' : w + 's')
 
 export function RecipesTab() {
@@ -29,7 +29,7 @@ export function RecipesTab() {
   if (isLoading) return <Spinner />
 
   const makeOne = (r: Recipe) =>
-    quick.mutate({ id: r.id, batches: 1, tray: isTray(r) }, {
+    quick.mutate({ id: r.id, batches: 1, pieces: isTray(r) ? r.pieces_per_batch : 0 }, {
       onSuccess: () => saveLast({ ...last, [r.id]: { n: (last[r.id]?.n ?? 0) + 1, at: Date.now() } }),
     })
 
@@ -70,7 +70,7 @@ export function RecipesTab() {
                 <div>
                   <p className={`font-display text-4xl font-bold leading-none ${max === 0 ? 'text-[#b4382f]' : max <= 2 ? 'text-[#b07d12]' : 'text-[#3d2b20]'}`}>{max}</p>
                   <p className="text-sm text-[#84766c] mt-1">{max === 1 ? unit : plural(unit)} possible{max <= 3 && limiting ? ` · low on ${limiting}` : ''}</p>
-                  {isTray(r) && <p className="text-xs text-[#8b5a2b] mt-0.5">Each tray adds 9 pcs to Pieces</p>}
+                  {isTray(r) && <p className="text-xs text-[#8b5a2b] mt-0.5">Each {unit} adds {r.pieces_per_batch} pcs to Pieces</p>}
                 </div>
                 <div className="flex gap-2">
                   <button disabled={max < 1 || quick.isPending} onClick={() => makeOne(r)}
@@ -118,7 +118,7 @@ function UseSheet({ recipe, onClose, onEdit, onUsed }: { recipe: Recipe | null; 
     <Sheet open onClose={onClose} title={`${recipe.emoji} ${recipe.name}`}>
       <div className="flex items-center justify-center gap-5">
         <button aria-label="Fewer" disabled={n <= 1} onClick={() => setN(n - 1)} className="h-12 w-12 rounded-full bg-[#faf4ee] text-[#8b5a2b] flex items-center justify-center disabled:opacity-40 active:scale-95"><Minus /></button>
-        <div className="text-center min-w-[80px]"><p className="font-display text-5xl font-bold text-[#3d2b20]">{n}</p><p className="text-xs text-gray-400">{recipe.yield_label}{n > 1 ? 's' : ''}{isTray(recipe) ? ` · +${n * 9} pcs` : ''}</p></div>
+        <div className="text-center min-w-[80px]"><p className="font-display text-5xl font-bold text-[#3d2b20]">{n}</p><p className="text-xs text-gray-400">{recipe.yield_label}{n > 1 ? 's' : ''}{isTray(recipe) ? ` · +${n * recipe.pieces_per_batch} pcs` : ''}</p></div>
         <button aria-label="More" onClick={() => setN(n + 1)} className="h-12 w-12 rounded-full bg-[#f4e8d8] text-[#8b5a2b] flex items-center justify-center active:scale-95"><Plus /></button>
       </div>
 
@@ -138,7 +138,7 @@ function UseSheet({ recipe, onClose, onEdit, onUsed }: { recipe: Recipe | null; 
         <p className="flex items-center gap-2 text-xs text-red-600"><AlertTriangle className="h-4 w-4" />Not enough stock for this amount — restock first.</p>
       )}
       <Button className="w-full gap-2" disabled={!allOk || use.isPending}
-        onClick={() => use.mutate({ id: recipe.id, batches: n, tray: isTray(recipe) }, { onSuccess: () => { onUsed(recipe, n); onClose() } })}>
+        onClick={() => use.mutate({ id: recipe.id, batches: n, pieces: isTray(recipe) ? n * recipe.pieces_per_batch : 0 }, { onSuccess: () => { onUsed(recipe, n); onClose() } })}>
         <CheckCircle2 className="h-4 w-4" />Use recipe · deduct stock
       </Button>
       <button onClick={() => onEdit(recipe)} className="w-full text-xs font-semibold text-[#8b5a2b] flex items-center justify-center gap-1"><Pencil className="h-3.5 w-3.5" />Edit recipe</button>
@@ -156,14 +156,18 @@ function EditSheet({ recipe, onClose }: { recipe: Recipe | 'new' | null; onClose
   const [emoji, setEmoji] = useState('🍫')
   const [yl, setYl] = useState('batch')
   const [lines, setLines] = useState<Line[]>([])
+  const [track, setTrack] = useState(true)
+  const [per, setPer] = useState('9')
+  const [price, setPrice] = useState('')
   const [key, setKey] = useState<string | null>(null)
 
   const k = recipe === null ? null : recipe === 'new' ? 'new' : recipe.id
   if (k !== key) {
     setKey(k)
-    if (recipe === 'new') { setName(''); setEmoji('🍫'); setYl('batch'); setLines([]) }
+    if (recipe === 'new') { setName(''); setEmoji('🍫'); setYl('tray'); setLines([]); setTrack(true); setPer('9'); setPrice('') }
     else if (recipe) {
       setName(recipe.name); setEmoji(recipe.emoji); setYl(recipe.yield_label)
+      setTrack(recipe.track_pieces); setPer(String(recipe.pieces_per_batch || 9)); setPrice(recipe.piece_price != null ? String(recipe.piece_price) : '')
       setLines(recipe.stock_recipe_items.map((l) => ({ inventory_item_id: l.inventory_item_id, quantity: String(l.quantity) })))
     }
   }
@@ -180,6 +184,17 @@ function EditSheet({ recipe, onClose }: { recipe: Recipe | 'new' | null; onClose
         <Input label="Name" value={name} onChange={(e) => setName(e.target.value)} />
       </div>
       <Input label="Makes one…" value={yl} onChange={(e) => setYl(e.target.value)} placeholder="tray / batch / layer" />
+      <div className="rounded-2xl border border-[#eadfd4] p-3 space-y-3">
+        <label className="flex items-center gap-3 text-sm font-semibold text-[#3f3027]">
+          <input type="checkbox" checked={track} onChange={(e) => setTrack(e.target.checked)} className="h-5 w-5 accent-[#8b5a2b]" />Sell in pieces (tracked in the Pieces tab)
+        </label>
+        {track && (
+          <div className="grid grid-cols-2 gap-2">
+            <Input label={`Pieces per ${yl || 'batch'}`} type="number" inputMode="numeric" min="1" value={per} onChange={(e) => setPer(e.target.value)} />
+            <Input label="Price per piece (₹)" type="number" inputMode="decimal" min="0" step="any" value={price} onChange={(e) => setPrice(e.target.value)} />
+          </div>
+        )}
+      </div>
       <p className="text-sm font-semibold text-gray-700">Ingredients per {yl || 'batch'}</p>
       {lines.map((l, i) => {
         const it = items.find((x) => x.id === l.inventory_item_id)
@@ -198,9 +213,9 @@ function EditSheet({ recipe, onClose }: { recipe: Recipe | 'new' | null; onClose
         )
       })}
       <Button variant="secondary" className="w-full" onClick={() => setLines([...lines, { inventory_item_id: '', quantity: '' }])}><Plus className="h-4 w-4 mr-1" />Add ingredient</Button>
-      <Button className="w-full" disabled={!name.trim() || clean.length === 0 || save.isPending}
+      <Button className="w-full" disabled={!name.trim() || clean.length === 0 || save.isPending || (track && !(Number(per) >= 1))}
         onClick={() => save.mutate({
-          id: recipe === 'new' ? undefined : recipe.id, name: name.trim(), emoji: emoji || '🍫', yield_label: yl.trim() || 'batch',
+          id: recipe === 'new' ? undefined : recipe.id, name: name.trim(), emoji: emoji || '🍫', yield_label: yl.trim() || 'batch', track_pieces: track, pieces_per_batch: Math.max(1, Math.floor(Number(per)) || 9), piece_price: track && price !== '' ? Number(price) : null,
           items: clean.map((l) => ({ inventory_item_id: l.inventory_item_id, quantity: Number(l.quantity) })),
         }, { onSuccess: onClose })}>Save recipe</Button>
       {recipe !== 'new' && (

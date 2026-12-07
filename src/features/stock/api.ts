@@ -21,6 +21,9 @@ export type Recipe = {
   name: string
   emoji: string
   yield_label: string
+  track_pieces: boolean
+  pieces_per_batch: number
+  piece_price: number | null
   stock_recipe_items: RecipeItem[]
 }
 
@@ -193,12 +196,12 @@ export function useDeleteItem() {
 export function useUseRecipe() {
   const invalidate = useInvalidate()
   return useMutation({
-    mutationFn: async (v: { id: string; batches: number; tray?: boolean }) => {
+    mutationFn: async (v: { id: string; batches: number; pieces?: number }) => {
       // make_recipe deducts ingredients and, for tray recipes, adds 9 pieces per tray
       const { error } = await db.rpc('make_recipe', { p_recipe: v.id, p_batches: Math.round(v.batches) })
       if (error) throw error
     },
-    onSuccess: (_d, v) => { toast.success(v.tray ? `+${Math.round(v.batches) * 9} pieces added · ingredients deducted` : 'Ingredients deducted'); invalidate() },
+    onSuccess: (_d, v) => { toast.success(v.pieces ? `+${v.pieces} pieces added · ingredients deducted` : 'Ingredients deducted'); invalidate() },
     onError: (e) => toast.error(errMsg(e)),
   })
 }
@@ -206,9 +209,9 @@ export function useUseRecipe() {
 export function useSaveRecipe() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (v: { id?: string; name: string; emoji: string; yield_label: string; items: { inventory_item_id: string; quantity: number }[] }) => {
+    mutationFn: async (v: { id?: string; name: string; emoji: string; yield_label: string; track_pieces: boolean; pieces_per_batch: number; piece_price: number | null; items: { inventory_item_id: string; quantity: number }[] }) => {
       let id = v.id
-      const base = { name: v.name, emoji: v.emoji, yield_label: v.yield_label }
+      const base = { name: v.name, emoji: v.emoji, yield_label: v.yield_label, track_pieces: v.track_pieces, pieces_per_batch: v.pieces_per_batch, piece_price: v.piece_price }
       if (id) {
         const { error } = await db.from('stock_recipes').update(base).eq('id', id)
         if (error) throw error
@@ -224,7 +227,7 @@ export function useSaveRecipe() {
         if (error) throw error
       }
     },
-    onSuccess: () => { toast.success('Recipe saved'); qc.invalidateQueries({ queryKey: ['stock-recipes'] }) },
+    onSuccess: () => { toast.success('Recipe saved'); qc.invalidateQueries({ queryKey: ['stock-recipes'] }); qc.invalidateQueries({ queryKey: ['pieces'] }) },
     onError: (e) => toast.error(errMsg(e)),
   })
 }

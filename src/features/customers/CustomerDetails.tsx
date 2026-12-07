@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { askConfirm } from '@/components/ui/Confirm'
+import { PieceEntryForm } from '@/features/stock/PieceLines'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase/client'
@@ -75,6 +76,7 @@ export function CustomerDetails() {
 
   // Add outstanding modal
   const [addOutstandingOpen, setAddOutstandingOpen] = useState(false)
+  const [entryMode, setEntryMode] = useState<'amount' | 'pieces'>('amount')
   const [newAmount, setNewAmount] = useState('')
   const [newDesc, setNewDesc] = useState('')
 
@@ -686,6 +688,20 @@ export function CustomerDetails() {
               Customer: <span className="font-bold text-[#8b5a2b]">{customer.name}</span>
             </p>
 
+            <div className="grid grid-cols-2 gap-1 p-1 bg-[#efe6dc] rounded-xl mb-1" role="tablist">
+              {([['amount', 'Amount'], ['pieces', 'Pieces']] as const).map(([k, l]) => (
+                <button key={k} type="button" role="tab" aria-selected={entryMode === k} onClick={() => setEntryMode(k)}
+                  className={`h-10 rounded-lg text-sm font-bold transition-all ${entryMode === k ? 'bg-white text-[#6b4423] shadow-sm' : 'text-[#84766c]'}`}>{l}</button>
+              ))}
+            </div>
+
+            {entryMode === 'pieces' && (
+              <PieceEntryForm customerId={id!} customerName={customer.name}
+                onCancel={() => setAddOutstandingOpen(false)}
+                onDone={() => { invalidateAll(); setAddOutstandingOpen(false) }} />
+            )}
+
+            {entryMode === 'amount' && (<>
             <div className="space-y-4 my-4">
               <div>
                 <div className="flex items-center justify-between mb-1.5">
@@ -782,6 +798,7 @@ export function CustomerDetails() {
                 {addOutstandingMutation.isPending ? 'Saving...' : 'Add Dues'}
               </Button>
             </div>
+            </>)}
           </div>
         </div>
       )}

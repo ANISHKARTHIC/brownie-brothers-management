@@ -3,33 +3,41 @@ import toast from 'react-hot-toast'
 import { supabase } from '@/lib/supabase/client'
 
 const db = supabase as any
-export const PIECES_PER_TRAY = 9
 
-export type PieceEntry = { id: string; pieces: number; notes: string | null; recipe_id: string | null; created_at: string }
+export type Product = { id: string; name: string; emoji: string; yield_label: string; per_batch: number; price: number | null; hand: number }
+export type PieceEntry = { id: string; pieces: number; notes: string | null; recipe_id: string | null; created_at: string; stock_recipes: { name: string; emoji: string } | null }
 export type PieceGive = {
-  id: string; pieces: number; price_per_piece: number; amount: number; outstanding_id: string | null
-  notes: string | null; created_at: string; customer_id: string; customers: { name: string } | null
+  id: string; group_id: string; pieces: number; price_per_piece: number; amount: number; outstanding_id: string | null
+  created_at: string; customer_id: string; customers: { name: string } | null; stock_recipes: { name: string; emoji: string } | null
 }
-export type PriceCustomer = { id: string; name: string; piece_price: number | null }
+export type PriceCustomer = { id: string; name: string }
+export type GiveItem = { recipe_id: string; pieces: number; price: number; save: boolean }
 
-/** 21 → "2 trays + 3 pcs" */
-export function trayLabel(pieces: number) {
-  const t = Math.floor(pieces / PIECES_PER_TRAY), p = pieces % PIECES_PER_TRAY
-  const parts = [t > 0 && `${t} tray${t > 1 ? 's' : ''}`, p > 0 && `${p} pc${p > 1 ? 's' : ''}`].filter(Boolean)
-  return parts.length ? parts.join(' + ') : '0 pcs'
-}
 export const inr = (n: number) => '₹' + Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })
 export const money = (pieces: number, price: number) => Math.round(pieces * price * 100) / 100
 const msg = (e: any) => e?.message || 'Something went wrong'
 
-export const usePiecesInHand = () => useQuery({
-  queryKey: ['pieces', 'in-hand'],
-  queryFn: async () => { const { data, error } = await db.rpc('tray_pieces_in_hand'); if (error) throw error; return Number(data) },
+/** Products sold in pieces (recipes with "Sell in pieces" on) and how many pieces of each are available. */
+export const useProducts = () => useQuery({
+  queryKey: ['pieces', 'products'],
+  queryFn: async (): Promise<Product[]> => {
+    const [r, s] = await Promise.all([
+      db.from('stock_recipes').select('id, name, emoji, yield_label, pieces_per_batch, piece_price').eq('track_pieces', true).order('created_at'),
+      db.rpc('piece_stock'),
+    ])
+    if (r.error) throw r.error
+    if (s.error) throw s.error
+    const hand = new Map<string, number>((s.data ?? []).map((x: any) => [x.recipe_id, Number(x.in_hand)]))
+    return (r.data ?? []).map((x: any) => ({
+      id: x.id, name: x.name, emoji: x.emoji, yield_label: x.yield_label, per_batch: x.pieces_per_batch,
+      price: x.piece_price == null ? null : Number(x.piece_price), hand: hand.get(x.id) ?? 0,
+    }))
+  },
 })
 export const usePieceEntries = () => useQuery({
   queryKey: ['pieces', 'entries'],
   queryFn: async () => {
-    const { data, error } = await db.from('tray_batches').select('id, pieces, notes, recipe_id, created_at').order('created_at', { ascending: false }).limit(100)
+    const { data, error } = await db.from('tray_batches').select('id, pieces, notes, recipe_id, created_at, stock_recipes(name, emoji)').order('created_at', { ascending: false }).limit(100)
     if (error) throw error
     return data as PieceEntry[]
   },
@@ -37,7 +45,7 @@ export const usePieceEntries = () => useQuery({
 export const usePieceGives = () => useQuery({
   queryKey: ['pieces', 'gives'],
   queryFn: async () => {
-    const { data, error } = await db.from('tray_allocations').select('id, pieces, price_per_piece, amount, outstanding_id, notes, created_at, customer_id, customers(name)').order('created_at', { ascending: false }).limit(100)
+    const { data, error } = await db.from('tray_allocations').select('id, group_id, pieces, price_per_piece, amount, outstanding_id, created_at, customer_id, customers(name), stock_recipes(name, emoji)').order('created_at', { ascending: false }).limit(200)
     if (error) throw error
     return data as PieceGive[]
   },
@@ -46,15 +54,25 @@ export const usePriceCustomers = (enabled = true) => useQuery({
   queryKey: ['pieces', 'customers'],
   enabled,
   queryFn: async () => {
-    const { data, error } = await db.from('customers').select('id, name, piece_price').order('name')
+    const { data, error } = await db.from('customers').select('id, name').order('name')
     if (error) throw error
     return data as PriceCustomer[]
+  },
+})
+/** This customer's own prices (recipe_id → price), which override the product's default price. */
+export const useCustomerPrices = (customerId: string | null) => useQuery({
+  queryKey: ['pieces', 'customer-prices', customerId],
+  enabled: !!customerId,
+  queryFn: async () => {
+    const { data, error } = await db.from('customer_piece_prices').select('recipe_id, price').eq('customer_id', customerId)
+    if (error) throw error
+    return Object.fromEntries((data ?? []).map((x: any) => [x.recipe_id, Number(x.price)])) as Record<string, number>
   },
 })
 
 function useRefresh() {
   const qc = useQueryClient()
-  return () => ['pieces', 'stock-items', 'stock-history', 'customers', 'customer_outstanding',
+  return () => ['pieces', 'stock-items', 'stock-history', 'stock-recipes', 'customers', 'customer_outstanding',
     'accounts_customer_outstanding', 'dashboard_customer_outstanding', 'notif-dues']
     .forEach((k) => qc.invalidateQueries({ queryKey: [k] }))
 }
@@ -62,8 +80,8 @@ function useRefresh() {
 export function useAddPieces() {
   const refresh = useRefresh()
   return useMutation({
-    mutationFn: async (v: { delta: number; notes?: string }) => {
-      const { error } = await db.rpc('add_pieces', { p_delta: v.delta, p_notes: v.notes || null })
+    mutationFn: async (v: { recipe: string; delta: number; notes?: string }) => {
+      const { error } = await db.rpc('add_pieces', { p_recipe: v.recipe, p_delta: v.delta, p_notes: v.notes || null })
       if (error) throw error
     },
     onSuccess: (_d, v) => { toast.success(v.delta > 0 ? `Added ${v.delta} pcs` : `Removed ${-v.delta} pcs`); refresh() },
@@ -73,10 +91,8 @@ export function useAddPieces() {
 export function useGivePieces() {
   const refresh = useRefresh()
   return useMutation({
-    mutationFn: async (v: { customer: string; pieces: number; price: number; owed: boolean; savePrice: boolean }) => {
-      const { error } = await db.rpc('give_pieces', {
-        p_customer: v.customer, p_pieces: v.pieces, p_price: v.price, p_add_to_owed: v.owed, p_save_price: v.savePrice,
-      })
+    mutationFn: async (v: { customer: string; items: GiveItem[]; owed: boolean; notes?: string }) => {
+      const { error } = await db.rpc('give_pieces', { p_customer: v.customer, p_items: v.items, p_add_to_owed: v.owed, p_notes: v.notes || null })
       if (error) throw error
     },
     onSuccess: () => refresh(),
@@ -96,8 +112,19 @@ export function useUndoPieces() {
     onError: (e) => toast.error(msg(e)),
   })
 }
+export function useSetProductPrice() {
+  const refresh = useRefresh()
+  return useMutation({
+    mutationFn: async (v: { id: string; price: number | null }) => {
+      const { error } = await db.from('stock_recipes').update({ piece_price: v.price }).eq('id', v.id)
+      if (error) throw error
+    },
+    onSuccess: () => { toast.success('Price saved'); refresh() },
+    onError: (e) => toast.error(msg(e)),
+  })
+}
 export async function createCustomer(name: string): Promise<PriceCustomer> {
-  const { data, error } = await db.from('customers').insert({ name: name.trim() }).select('id, name, piece_price').single()
+  const { data, error } = await db.from('customers').insert({ name: name.trim() }).select('id, name').single()
   if (error) throw error
   return data as PriceCustomer
 }
