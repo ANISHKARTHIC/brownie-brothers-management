@@ -8,6 +8,7 @@ import toast from 'react-hot-toast'
 import { type Recipe, analyseRecipe, undoRecipe, useRefresh, useRecipes, useStockItems, useUseRecipe, useSaveRecipe, useDeleteRecipe, fmtQty } from './api'
 import { Spinner, SetupNotice } from './StockTab'
 
+const isTray = (r: Recipe) => /^\s*tray/i.test(r.yield_label)
 const plural = (w: string) => (/(ch|sh|s|x)$/i.test(w) ? w + 'es' : w + 's')
 
 export function RecipesTab() {
@@ -28,7 +29,7 @@ export function RecipesTab() {
   if (isLoading) return <Spinner />
 
   const makeOne = (r: Recipe) =>
-    quick.mutate({ id: r.id, batches: 1 }, {
+    quick.mutate({ id: r.id, batches: 1, tray: isTray(r) }, {
       onSuccess: () => saveLast({ ...last, [r.id]: { n: (last[r.id]?.n ?? 0) + 1, at: Date.now() } }),
     })
 
@@ -43,7 +44,7 @@ export function RecipesTab() {
       saveLast(next)
       refresh()
       toast.success(`Put back 1 ${r.yield_label} of ingredients`)
-    } catch { toast.error("Couldn't undo — try again") }
+    } catch (e: any) { toast.error(e?.message || "Couldn't undo — try again") }
   }
 
   return (
@@ -69,6 +70,7 @@ export function RecipesTab() {
                 <div>
                   <p className={`font-display text-4xl font-bold leading-none ${max === 0 ? 'text-[#b4382f]' : max <= 2 ? 'text-[#b07d12]' : 'text-[#3d2b20]'}`}>{max}</p>
                   <p className="text-sm text-[#84766c] mt-1">{max === 1 ? unit : plural(unit)} possible{max <= 3 && limiting ? ` · low on ${limiting}` : ''}</p>
+                  {isTray(r) && <p className="text-xs text-[#8b5a2b] mt-0.5">Each tray adds 9 pcs to Pieces</p>}
                 </div>
                 <div className="flex gap-2">
                   <button disabled={max < 1 || quick.isPending} onClick={() => makeOne(r)}
@@ -116,7 +118,7 @@ function UseSheet({ recipe, onClose, onEdit, onUsed }: { recipe: Recipe | null; 
     <Sheet open onClose={onClose} title={`${recipe.emoji} ${recipe.name}`}>
       <div className="flex items-center justify-center gap-5">
         <button aria-label="Fewer" disabled={n <= 1} onClick={() => setN(n - 1)} className="h-12 w-12 rounded-full bg-[#faf4ee] text-[#8b5a2b] flex items-center justify-center disabled:opacity-40 active:scale-95"><Minus /></button>
-        <div className="text-center min-w-[80px]"><p className="font-display text-5xl font-bold text-[#3d2b20]">{n}</p><p className="text-xs text-gray-400">{recipe.yield_label}{n > 1 ? 's' : ''}</p></div>
+        <div className="text-center min-w-[80px]"><p className="font-display text-5xl font-bold text-[#3d2b20]">{n}</p><p className="text-xs text-gray-400">{recipe.yield_label}{n > 1 ? 's' : ''}{isTray(recipe) ? ` · +${n * 9} pcs` : ''}</p></div>
         <button aria-label="More" onClick={() => setN(n + 1)} className="h-12 w-12 rounded-full bg-[#f4e8d8] text-[#8b5a2b] flex items-center justify-center active:scale-95"><Plus /></button>
       </div>
 
@@ -136,7 +138,7 @@ function UseSheet({ recipe, onClose, onEdit, onUsed }: { recipe: Recipe | null; 
         <p className="flex items-center gap-2 text-xs text-red-600"><AlertTriangle className="h-4 w-4" />Not enough stock for this amount — restock first.</p>
       )}
       <Button className="w-full gap-2" disabled={!allOk || use.isPending}
-        onClick={() => use.mutate({ id: recipe.id, batches: n }, { onSuccess: () => { onUsed(recipe, n); onClose() } })}>
+        onClick={() => use.mutate({ id: recipe.id, batches: n, tray: isTray(recipe) }, { onSuccess: () => { onUsed(recipe, n); onClose() } })}>
         <CheckCircle2 className="h-4 w-4" />Use recipe · deduct stock
       </Button>
       <button onClick={() => onEdit(recipe)} className="w-full text-xs font-semibold text-[#8b5a2b] flex items-center justify-center gap-1"><Pencil className="h-3.5 w-3.5" />Edit recipe</button>

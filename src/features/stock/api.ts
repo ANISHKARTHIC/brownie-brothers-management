@@ -116,6 +116,7 @@ function useInvalidate() {
   return () => {
     qc.invalidateQueries({ queryKey: ['stock-items'] })
     qc.invalidateQueries({ queryKey: ['stock-history'] })
+    qc.invalidateQueries({ queryKey: ['pieces'] })
   }
 }
 
@@ -192,11 +193,12 @@ export function useDeleteItem() {
 export function useUseRecipe() {
   const invalidate = useInvalidate()
   return useMutation({
-    mutationFn: async (v: { id: string; batches: number }) => {
-      const { error } = await db.rpc('use_recipe', { p_recipe: v.id, p_batches: v.batches })
+    mutationFn: async (v: { id: string; batches: number; tray?: boolean }) => {
+      // make_recipe deducts ingredients and, for tray recipes, adds 9 pieces per tray
+      const { error } = await db.rpc('make_recipe', { p_recipe: v.id, p_batches: Math.round(v.batches) })
       if (error) throw error
     },
-    onSuccess: () => { toast.success('Ingredients deducted'); invalidate() },
+    onSuccess: (_d, v) => { toast.success(v.tray ? `+${Math.round(v.batches) * 9} pieces added · ingredients deducted` : 'Ingredients deducted'); invalidate() },
     onError: (e) => toast.error(errMsg(e)),
   })
 }
@@ -253,11 +255,8 @@ export function analyseRecipe(r: Recipe, items: StockItem[]) {
 
 /** Put a recipe's ingredients back (used by the Undo toast). */
 export async function undoRecipe(r: Recipe, batches: number) {
-  await Promise.all(
-    r.stock_recipe_items.map((l) =>
-      db.rpc('adjust_stock', { p_item: l.inventory_item_id, p_delta: Number(l.quantity) * batches, p_type: 'IN', p_notes: `Undo: ${r.name} × ${batches}` }),
-    ),
-  )
+  const { error } = await db.rpc('undo_recipe', { p_recipe: r.id, p_batches: batches })
+  if (error) throw error
 }
 
 export function useRefresh() {

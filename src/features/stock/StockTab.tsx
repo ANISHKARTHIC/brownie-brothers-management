@@ -235,7 +235,7 @@ export function SetupNotice({ error }: { error: any }) {
       <div>
         <p className="font-semibold">Couldn't load stock</p>
         <p className="mt-1">{error?.message}</p>
-        <p className="mt-2 text-xs">If tables/functions are missing, run <code>{error?.hint === 'tray' ? 'supabase/migrations/00005_tray_tracking.sql' : 'supabase/migrations/00002_stock_management.sql'}</code> in the Supabase SQL editor.</p>
+        <p className="mt-2 text-xs">If tables/functions are missing, run <code>{error?.hint === 'pieces' ? 'supabase/migrations/00005_tray_tracking.sql, then 00006_pieces_model.sql' : 'supabase/migrations/00002_stock_management.sql'}</code> in the Supabase SQL editor.</p>
       </div>
     </div>
   )
