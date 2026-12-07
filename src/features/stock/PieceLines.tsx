@@ -91,7 +91,7 @@ export function PieceLines({ g }: { g: GiveLines }) {
 }
 
 /** Used inside a customer's "Add entry": pick pieces per product → amount is calculated and added to their dues. */
-export function PieceEntryForm({ customerId, customerName, onDone, onCancel }: { customerId: string; customerName: string; onDone: () => void; onCancel: () => void }) {
+export function PieceEntryForm({ customerId, customerName, onDone, onCancel, onEditPrices }: { customerId: string; customerName: string; onDone: () => void; onCancel: () => void; onEditPrices?: () => void }) {
   const g = useGiveLines(customerId)
   const give = useGivePieces()
   const [notes, setNotes] = useState('')
@@ -100,6 +100,7 @@ export function PieceEntryForm({ customerId, customerName, onDone, onCancel }: {
     <div className="space-y-4 my-4">
       <PieceLines g={g} />
       {g.saving && <p className="text-xs text-[#84766c]">Changed prices are remembered for {customerName}.</p>}
+      {onEditPrices && <button type="button" onClick={onEditPrices} className="text-xs font-semibold text-[#8b5a2b] underline">Edit {customerName}’s prices</button>}
       <Input label="Note (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="e.g. Party order" />
       <div className="flex gap-3 pt-1">
         <Button type="button" variant="outline" className="flex-1" onClick={onCancel} disabled={give.isPending}>Cancel</Button>

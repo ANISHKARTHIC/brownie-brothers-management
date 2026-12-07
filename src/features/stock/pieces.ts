@@ -128,3 +128,30 @@ export async function createCustomer(name: string): Promise<PriceCustomer> {
   if (error) throw error
   return data as PriceCustomer
 }
+
+/** Save a customer's prices. A number sets/updates their own price; null removes it (back to the product's default). */
+export async function saveCustomerPrices(customer: string, prices: Record<string, number | null>) {
+  const set = Object.entries(prices).filter(([, v]) => v != null).map(([recipe_id, price]) => ({ customer_id: customer, recipe_id, price, updated_at: new Date().toISOString() }))
+  const del = Object.entries(prices).filter(([, v]) => v == null).map(([id]) => id)
+  if (set.length) { const { error } = await db.from('customer_piece_prices').upsert(set, { onConflict: 'customer_id,recipe_id' }); if (error) throw error }
+  if (del.length) { const { error } = await db.from('customer_piece_prices').delete().eq('customer_id', customer).in('recipe_id', del); if (error) throw error }
+}
+export function useSaveCustomerPrices(customer: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (prices: Record<string, number | null>) => saveCustomerPrices(customer, prices),
+    onSuccess: () => { toast.success('Prices saved'); qc.invalidateQueries({ queryKey: ['pieces', 'customer-prices'] }) },
+    onError: (e) => toast.error(msg(e)),
+  })
+}
+/** Total pieces this customer has received, per product. */
+export const useCustomerGiven = (customerId: string) => useQuery({
+  queryKey: ['pieces', 'customer-given', customerId],
+  queryFn: async () => {
+    const { data, error } = await db.from('tray_allocations').select('recipe_id, pieces, amount').eq('customer_id', customerId)
+    if (error) throw error
+    const out: Record<string, { pieces: number; amount: number }> = {}
+    ;(data ?? []).forEach((r: any) => { const o = (out[r.recipe_id] ||= { pieces: 0, amount: 0 }); o.pieces += r.pieces; o.amount += Number(r.amount) })
+    return out
+  },
+})

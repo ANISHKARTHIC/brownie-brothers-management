@@ -8,6 +8,9 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useQueryClient } from '@tanstack/react-query'
+import toast from 'react-hot-toast'
+import { PriceFields } from '@/features/stock/CustomerPrices'
+import { useProducts, saveCustomerPrices } from '@/features/stock/pieces'
 
 const customerSchema = z.object({
   name: z.string().min(1, 'Name is required'),
@@ -23,6 +26,8 @@ export function CustomerForm() {
   const queryClient = useQueryClient()
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const products = useProducts()
+  const [priceVals, setPriceVals] = useState<Record<string, string>>({})
 
   const { register, handleSubmit, formState: { errors } } = useForm<CustomerFormValues>({
     resolver: zodResolver(customerSchema),
@@ -39,7 +44,7 @@ export function CustomerForm() {
     setError(null)
 
     try {
-      const { error: insertError } = await supabase
+      const { data: created, error: insertError } = await supabase
         .from('customers')
         .insert([
           {
@@ -49,8 +54,15 @@ export function CustomerForm() {
             notes: data.notes?.trim() || null,
           }
         ] as any)
+        .select('id')
+        .single()
 
       if (insertError) throw insertError
+      const prices = Object.fromEntries(Object.entries(priceVals).filter(([, v]) => v !== '').map(([k, v]) => [k, Number(v)]))
+      if (created && Object.keys(prices).length) {
+        try { await saveCustomerPrices((created as any).id, prices) }
+        catch { toast.error('Customer saved, but prices could not be saved — set them in the Prices tab.') }
+      }
       
       queryClient.invalidateQueries({ queryKey: ['customers'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard_customers'] })
@@ -137,6 +149,14 @@ export function CustomerForm() {
               placeholder="Any special preferences, allergy notes or credit terms..."
             />
           </div>
+
+          {(products.data?.length ?? 0) > 0 && (
+            <div>
+              <label className="block text-xs font-bold text-gray-500 mb-1">Prices per piece (optional)</label>
+              <p className="text-xs text-gray-400 mb-2">Leave empty to use the default price.</p>
+              <PriceFields products={products.data ?? []} values={priceVals} onChange={(id, v) => setPriceVals((x) => ({ ...x, [id]: v }))} />
+            </div>
+          )}
 
           <div className="pt-3 flex gap-3">
             <Button 

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { askConfirm } from '@/components/ui/Confirm'
 import { PieceEntryForm } from '@/features/stock/PieceLines'
+import { CustomerPrices } from '@/features/stock/CustomerPrices'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase/client'
@@ -70,7 +71,7 @@ export function CustomerDetails() {
   const { profile } = useAuth()
   const queryClient = useQueryClient()
 
-  const [activeTab, setActiveTab] = useState<'info' | 'outstanding' | 'orders'>('outstanding')
+  const [activeTab, setActiveTab] = useState<'info' | 'outstanding' | 'prices' | 'orders'>('outstanding')
   const [isEditing, setIsEditing] = useState(false)
   const [formData, setFormData] = useState({ name: '', phone: '', email: '', notes: '' })
 
@@ -286,6 +287,7 @@ export function CustomerDetails() {
 
   const TABS = [
     { id: 'outstanding', label: `Outstanding (${totalOwed > 0 ? `₹${totalOwed.toLocaleString('en-IN')}` : 'Cleared'})` },
+    { id: 'prices', label: 'Prices' },
     { id: 'info', label: 'Details' },
     { id: 'orders', label: `Orders (${customer.orders?.length || 0})` },
   ] as const
@@ -534,6 +536,8 @@ export function CustomerDetails() {
       )}
 
       {/* Tab: Info */}
+      {activeTab === 'prices' && <CustomerPrices customerId={id!} customerName={customer.name} />}
+
       {activeTab === 'info' && (
         <div className="bg-white rounded-3xl border border-gray-100 shadow-sm p-5 sm:p-6 space-y-5">
           <div className="flex items-center justify-between">
@@ -698,6 +702,7 @@ export function CustomerDetails() {
             {entryMode === 'pieces' && (
               <PieceEntryForm customerId={id!} customerName={customer.name}
                 onCancel={() => setAddOutstandingOpen(false)}
+                onEditPrices={() => { setAddOutstandingOpen(false); setActiveTab('prices') }}
                 onDone={() => { invalidateAll(); setAddOutstandingOpen(false) }} />
             )}
 
