@@ -6,6 +6,12 @@ interface PinLockProps {
   onUnlock: () => void
 }
 
+const hashPin = async (pin: string) => {
+  if (!globalThis.crypto?.subtle) return pin
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`brownie:${pin}`))
+  return 'h:' + Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
 export function PinLock({ onUnlock }: PinLockProps) {
   const [pin, setPin] = useState('')
   const [savedPin, setSavedPin] = useState<string | null>(null)
@@ -40,9 +46,11 @@ export function PinLock({ onUnlock }: PinLockProps) {
     setError('')
   }
 
-  const processCompletePin = (completePin: string) => {
+  const processCompletePin = async (completePin: string) => {
     if (mode === 'ENTER') {
-      if (completePin === savedPin) {
+      const h = await hashPin(completePin)
+      if (completePin === savedPin || h === savedPin) {
+        if (savedPin === completePin && h !== completePin) localStorage.setItem('brownie_pin', h) // upgrade legacy plaintext PIN
         onUnlock()
       } else {
         setError('Incorrect PIN')
@@ -54,8 +62,9 @@ export function PinLock({ onUnlock }: PinLockProps) {
       setMode('CONFIRM')
     } else if (mode === 'CONFIRM') {
       if (completePin === setupPin) {
-        localStorage.setItem('brownie_pin', completePin)
-        setSavedPin(completePin)
+        const h = await hashPin(completePin)
+        localStorage.setItem('brownie_pin', h)
+        setSavedPin(h)
         onUnlock()
       } else {
         setError('PINs do not match. Try again.')

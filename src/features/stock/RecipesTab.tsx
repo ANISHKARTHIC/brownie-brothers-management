@@ -1,10 +1,11 @@
 import { useState } from 'react'
+import { askConfirm } from '@/components/ui/Confirm'
 import { Minus, Plus, Pencil, Undo2, Trash2, CheckCircle2, AlertTriangle } from 'lucide-react'
 import { Sheet } from '@/components/ui/Sheet'
 import { Input } from '@/components/ui/Input'
 import { Button } from '@/components/ui/Button'
 import toast from 'react-hot-toast'
-import { type Recipe, analyseRecipe, undoRecipe, useRefresh, useRecipes, useStockItems, useUseRecipe, useSaveRecipe, useDeleteRecipe, fmt } from './api'
+import { type Recipe, analyseRecipe, undoRecipe, useRefresh, useRecipes, useStockItems, useUseRecipe, useSaveRecipe, useDeleteRecipe, fmtQty } from './api'
 import { Spinner, SetupNotice } from './StockTab'
 
 const plural = (w: string) => (/(ch|sh|s|x)$/i.test(w) ? w + 'es' : w + 's')
@@ -124,7 +125,7 @@ function UseSheet({ recipe, onClose, onEdit, onUsed }: { recipe: Recipe | null; 
           <div key={l.id} className="flex items-center justify-between px-3 py-2.5 text-sm">
             <span className={l.ok ? 'text-[#3f3027]' : 'text-red-600 font-semibold'}>{l.name}</span>
             <span className={l.ok ? 'text-gray-500' : 'text-red-600 font-semibold'}>
-              {fmt(l.need)} {l.unit} <span className="text-xs text-gray-400">/ {fmt(l.have)}</span>
+              {fmtQty(l.need, l.unit)} <span className="text-xs text-gray-400">/ {fmtQty(l.have, l.unit)}</span>
             </span>
           </div>
         ))}
@@ -202,7 +203,7 @@ function EditSheet({ recipe, onClose }: { recipe: Recipe | 'new' | null; onClose
         }, { onSuccess: onClose })}>Save recipe</Button>
       {recipe !== 'new' && (
         <button className="text-xs text-red-600 font-semibold flex items-center gap-1"
-          onClick={() => { if (confirm(`Delete recipe "${recipe.name}"?`)) del.mutate(recipe.id, { onSuccess: onClose }) }}>
+          onClick={async () => { if (await askConfirm(`Delete recipe "${recipe.name}"?`)) del.mutate(recipe.id, { onSuccess: onClose }) }}>
           <Trash2 className="h-3.5 w-3.5" />Delete recipe
         </button>
       )}

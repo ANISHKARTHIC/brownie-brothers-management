@@ -1,4 +1,5 @@
 import { useParams, useNavigate } from 'react-router-dom'
+import { askConfirm } from '@/components/ui/Confirm'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase/client'
 import { Card, CardContent } from '@/components/ui/Card'
@@ -278,8 +279,8 @@ export function OrderDetails() {
             <Button 
               variant="outline" 
               className="w-full text-red-600 border-red-200 hover:bg-red-50"
-              onClick={() => {
-                if(confirm('Are you sure you want to cancel this order?')) {
+              onClick={async () => {
+                if(await askConfirm('Are you sure you want to cancel this order?')) {
                   updateStatusMutation.mutate('CANCELLED')
                 }
               }}
@@ -291,8 +292,8 @@ export function OrderDetails() {
             variant="outline" 
             className="w-full text-red-600 border-red-200 hover:bg-red-50 mt-4"
             disabled={deleteOrderMutation.isPending}
-            onClick={() => {
-              if(confirm('Are you sure you want to permanently DELETE this order? This cannot be undone.')) {
+            onClick={async () => {
+              if(await askConfirm('Are you sure you want to permanently DELETE this order? This cannot be undone.')) {
                 deleteOrderMutation.mutate()
               }
             }}

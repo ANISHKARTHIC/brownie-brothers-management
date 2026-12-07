@@ -1,6 +1,6 @@
 import { format, isToday, isYesterday } from 'date-fns'
 import { ArrowDownCircle, ArrowUpCircle, SlidersHorizontal, Trash2 } from 'lucide-react'
-import { useHistory, fmt, type StockTx } from './api'
+import { useHistory, humanQty, type StockTx } from './api'
 import { Spinner, SetupNotice } from './StockTab'
 
 const META: Record<StockTx['transaction_type'], { label: string; icon: React.ElementType; color: string; sign: string }> = {
@@ -40,7 +40,7 @@ export function HistoryTab() {
                     <p className="text-xs text-gray-400 truncate">{t.notes || m.label} · {format(new Date(t.created_at), 'h:mm a')}{t.profiles?.full_name ? ` · ${t.profiles.full_name}` : ''}</p>
                   </div>
                   <p className={`text-sm font-bold ${sign === '+' ? 'text-green-600' : 'text-[#3f3027]'}`}>
-                    {sign}{fmt(Math.abs(q))} <span className="text-xs font-medium text-gray-400">{t.inventory_items?.unit}</span>
+                    {sign}{humanQty(Math.abs(q), t.inventory_items?.unit ?? '').value} <span className="text-xs font-medium text-gray-400">{humanQty(Math.abs(q), t.inventory_items?.unit ?? '').unit}</span>
                   </p>
                 </div>
               )

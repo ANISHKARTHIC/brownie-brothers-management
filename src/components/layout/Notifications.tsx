@@ -6,7 +6,7 @@ import { Bell, PackageX, Wallet, ChevronRight } from 'lucide-react'
 import { supabase } from '@/lib/supabase/client'
 import { getPushState, enablePush, disablePush, type PushState } from '@/lib/push'
 import { Sheet } from '@/components/ui/Sheet'
-import { useStockItems, stockLevel, fmt } from '@/features/stock/api'
+import { useStockItems, stockLevel, fmtQty } from '@/features/stock/api'
 
 export function Notifications() {
   const [open, setOpen] = useState(false)
@@ -66,7 +66,7 @@ export function Notifications() {
                   <PackageX className="h-5 w-5 text-[#b4382f] shrink-0" />
                   <span className="flex-1 min-w-0">
                     <span className="block font-semibold text-[#7a2a23] truncate">{i.name} {out ? 'is out of stock' : 'is running low'}</span>
-                    <span className="block text-sm text-[#9a4a43]">{fmt(i.current_stock)} {i.unit} left · alert at {fmt(i.min_stock)}</span>
+                    <span className="block text-sm text-[#9a4a43]">{fmtQty(i.current_stock, i.unit)} left · alert at {fmtQty(i.min_stock, i.unit)}</span>
                   </span>
                   <ChevronRight className="h-4 w-4 text-[#b4382f]" />
                 </button>

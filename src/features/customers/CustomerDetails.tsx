@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { askConfirm } from '@/components/ui/Confirm'
 import { useParams, useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase/client'
@@ -510,8 +511,8 @@ export function CustomerDetails() {
                         {/* Delete Button */}
                         <button
                           type="button"
-                          onClick={() => {
-                            if (confirm('Delete this outstanding entry?')) {
+                          onClick={async () => {
+                            if (await askConfirm('Delete this outstanding entry?')) {
                               deleteOutstandingMutation.mutate(entry.id)
                             }
                           }}

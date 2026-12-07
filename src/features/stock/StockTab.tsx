@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react'
+import { askConfirm } from '@/components/ui/Confirm'
 import { Search, Plus, Minus, PackagePlus, AlertTriangle, Trash2 } from 'lucide-react'
 import { Sheet } from '@/components/ui/Sheet'
 import { Input } from '@/components/ui/Input'
 import { Button } from '@/components/ui/Button'
 import {
   type StockItem, type StockLevel, useStockItems, useAdjustStock, useSaveItem, useDeleteItem,
-  stockLevel, stockPct, stepFor, fmt,
+  stockLevel, stockPct, stepFor, fmtQty, humanQty,
 } from './api'
 
 const LEVEL: Record<StockLevel, { label: string; bar: string; chip: string }> = {
@@ -70,22 +71,22 @@ export function StockTab() {
                     <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${lv.chip}`}>{lv.label}</span>
                   </div>
                   <p className="mt-1 font-display text-3xl font-bold text-[#3d2b20]">
-                    {fmt(i.current_stock)}<span className="text-sm font-medium text-gray-400 ml-1">{i.unit}</span>
+                    {humanQty(i.current_stock, i.unit).value}<span className="text-sm font-medium text-gray-400 ml-1">{humanQty(i.current_stock, i.unit).unit}</span>
                   </p>
                   <div className="mt-2 h-2 rounded-full bg-gray-100 overflow-hidden">
                     <div className={`h-full rounded-full transition-all ${lv.bar}`} style={{ width: `${stockPct(i)}%` }} />
                   </div>
                 </button>
                 <div className="mt-3 flex items-center gap-2">
-                  <button aria-label={`Remove ${step} ${i.unit}`} disabled={Number(i.current_stock) <= 0}
+                  <button aria-label={`Remove ${fmtQty(step, i.unit)}`} disabled={Number(i.current_stock) <= 0}
                     onClick={() => adjust.mutate({ id: i.id, delta: -Math.min(step, Number(i.current_stock)), type: 'ADJUSTMENT', notes: 'Quick adjust' })}
                     className="h-11 flex-1 rounded-xl bg-[#faf4ee] text-[#8b5a2b] flex items-center justify-center press disabled:opacity-40">
-                    <Minus className="h-4 w-4" /><span className="text-xs font-semibold ml-1">{step}</span>
+                    <Minus className="h-4 w-4" /><span className="text-xs font-semibold ml-1">{fmtQty(step, i.unit)}</span>
                   </button>
-                  <button aria-label={`Add ${step} ${i.unit}`}
+                  <button aria-label={`Add ${fmtQty(step, i.unit)}`}
                     onClick={() => adjust.mutate({ id: i.id, delta: step, type: 'ADJUSTMENT', notes: 'Quick adjust' })}
                     className="h-11 flex-1 rounded-xl bg-[#f4e8d8] text-[#8b5a2b] flex items-center justify-center press">
-                    <Plus className="h-4 w-4" /><span className="text-xs font-semibold ml-1">{step}</span>
+                    <Plus className="h-4 w-4" /><span className="text-xs font-semibold ml-1">{fmtQty(step, i.unit)}</span>
                   </button>
                   <button onClick={() => setSel(i)} aria-label="Restock"
                     className="h-11 px-4 rounded-xl bg-[#8b5a2b] text-white text-sm font-semibold flex items-center gap-1.5 press">
@@ -130,22 +131,22 @@ function ItemSheet({ item, onClose }: { item: StockItem | null; onClose: () => v
   const tooMuch = mode === 'used' && n > cur
   const step = stepFor(item.unit)
   const after = mode === 'add' ? cur + n : mode === 'used' ? cur - n : n
-  const label = mode === 'add' ? `Add ${valid ? fmt(n) + ' ' + item.unit : 'stock'}`
-    : mode === 'used' ? `Remove ${valid ? fmt(n) + ' ' + item.unit : 'stock'}` : `Set to ${valid ? fmt(n) + ' ' + item.unit : '…'}`
+  const label = mode === 'add' ? `Add ${valid ? fmtQty(n, item.unit) : 'stock'}`
+    : mode === 'used' ? `Remove ${valid ? fmtQty(n, item.unit) : 'stock'}` : `Set to ${valid ? fmtQty(n, item.unit) : '…'}`
 
   const submit = () => {
     const base = { id: item.id }
     const opts = { onSuccess: onClose }
-    if (mode === 'add') adjust.mutate({ ...base, delta: n, type: 'IN', notes: 'Restock', success: `Added ${fmt(n)} ${item.unit} to ${item.name}` }, opts)
-    else if (mode === 'used') adjust.mutate({ ...base, delta: -n, type: 'WASTAGE', notes: 'Used / wasted', success: `Removed ${fmt(n)} ${item.unit} from ${item.name}` }, opts)
-    else adjust.mutate({ ...base, delta: n - cur, type: 'ADJUSTMENT', notes: 'Stock count', success: `${item.name} set to ${fmt(n)} ${item.unit}` }, opts)
+    if (mode === 'add') adjust.mutate({ ...base, delta: n, type: 'IN', notes: 'Restock', success: `Added ${fmtQty(n, item.unit)} to ${item.name}` }, opts)
+    else if (mode === 'used') adjust.mutate({ ...base, delta: -n, type: 'WASTAGE', notes: 'Used / wasted', success: `Removed ${fmtQty(n, item.unit)} from ${item.name}` }, opts)
+    else adjust.mutate({ ...base, delta: n - cur, type: 'ADJUSTMENT', notes: 'Stock count', success: `${item.name} set to ${fmtQty(n, item.unit)}` }, opts)
   }
 
   return (
     <Sheet open onClose={onClose} title={item.name}>
       <div className="flex items-baseline justify-between -mt-1">
         <p className="text-sm text-[#84766c]">In stock</p>
-        <p className="font-display text-2xl font-bold text-[#3d2b20]">{fmt(cur)} <span className="text-sm font-medium text-[#84766c]">{item.unit}</span></p>
+        <p className="font-display text-2xl font-bold text-[#3d2b20]">{humanQty(cur, item.unit).value} <span className="text-sm font-medium text-[#84766c]">{humanQty(cur, item.unit).unit}</span></p>
       </div>
 
       <div className="grid grid-cols-3 gap-1 p-1 bg-[#efe6dc] rounded-xl">
@@ -165,12 +166,12 @@ function ItemSheet({ item, onClose }: { item: StockItem | null; onClose: () => v
         <div className="flex gap-2 flex-wrap">
           {[1, 2, 5, 10].map((m) => (
             <button key={m} onClick={() => setQty(String(step * m))}
-              className="press px-4 h-9 rounded-full bg-[#faf4ee] text-[#8b5a2b] text-sm font-semibold">{fmt(step * m)}</button>
+              className="press px-4 h-9 rounded-full bg-[#faf4ee] text-[#8b5a2b] text-sm font-semibold">{fmtQty(step * m, item.unit)}</button>
           ))}
         </div>
       )}
-      {valid && !tooMuch && <p className="text-sm text-[#84766c]">New total: <b className="text-[#3d2b20]">{fmt(after)} {item.unit}</b></p>}
-      {tooMuch && <p className="text-sm text-[#b4382f]">You only have {fmt(cur)} {item.unit}.</p>}
+      {valid && !tooMuch && <p className="text-sm text-[#84766c]">New total: <b className="text-[#3d2b20]">{fmtQty(after, item.unit)}</b></p>}
+      {tooMuch && <p className="text-sm text-[#b4382f]">You only have {fmtQty(cur, item.unit)}.</p>}
 
       <Button className="w-full h-12 text-base" disabled={!valid || tooMuch || adjust.isPending} onClick={submit}>{label}</Button>
 
@@ -185,7 +186,7 @@ function ItemSheet({ item, onClose }: { item: StockItem | null; onClose: () => v
               onClick={() => save.mutate({ id: item.id, name: item.name, unit: item.unit, min_stock: Number(min) }, { onSuccess: onClose })}>Save</Button>
           </div>
           <button className="text-sm text-[#b4382f] font-semibold flex items-center gap-1.5"
-            onClick={() => { if (confirm(`Delete ${item.name}? Its history and recipe lines are removed too.`)) del.mutate(item.id, { onSuccess: onClose }) }}>
+            onClick={async () => { if (await askConfirm(`Delete ${item.name}? Its history and recipe lines are removed too.`)) del.mutate(item.id, { onSuccess: onClose }) }}>
             <Trash2 className="h-4 w-4" />Delete ingredient
           </button>
         </div>

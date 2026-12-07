@@ -27,6 +27,7 @@ import { CustomerDetails } from '@/features/customers/CustomerDetails'
 import { ProductForm } from '@/features/products/ProductForm'
 import { ProductDetails } from '@/features/products/ProductDetails'
 
+import { ConfirmHost } from '@/components/ui/Confirm'
 import { ErrorBoundary } from '@/components/layout/ErrorBoundary'
 
 const queryClient = new QueryClient()
@@ -74,6 +75,7 @@ export default function App() {
           error: { iconTheme: { primary: '#f0a39b', secondary: '#3d2b20' } },
         }}
       />
+      <ConfirmHost />
       <AuthProvider>
         <BrowserRouter>
           <Routes>

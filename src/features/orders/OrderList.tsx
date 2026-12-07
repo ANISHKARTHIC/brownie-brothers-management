@@ -1,4 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { askConfirm } from '@/components/ui/Confirm'
 import { supabase } from '@/lib/supabase/client'
 import { Card, CardContent } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
@@ -183,9 +184,9 @@ export function OrderList() {
                     </div>
                     
                     <button 
-                      onClick={(e) => {
+                      onClick={async (e) => {
                         e.stopPropagation()
-                        if(confirm('Delete this order permanently?')) {
+                        if(await askConfirm('Delete this order permanently?')) {
                           deleteOrderMutation.mutate(order.id)
                         }
                       }}
@@ -261,9 +262,9 @@ export function OrderList() {
                       <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                         <div className="flex items-center justify-end gap-2">
                           <button 
-                            onClick={(e) => {
+                            onClick={async (e) => {
                               e.stopPropagation()
-                              if(confirm('Delete this order permanently?')) {
+                              if(await askConfirm('Delete this order permanently?')) {
                                 deleteOrderMutation.mutate(order.id)
                               }
                             }}

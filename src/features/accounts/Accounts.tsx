@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { askConfirm } from '@/components/ui/Confirm'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase/client'
 import { useAuth } from '@/features/auth/AuthContext'
@@ -488,8 +489,8 @@ export function Accounts() {
                       </span>
                       {within24h && (
                         <button
-                          onClick={() => {
-                            if (confirm('Reverse this transaction? This will restore the account balance.')) {
+                          onClick={async () => {
+                            if (await askConfirm('Reverse this transaction? This will restore the account balance.')) {
                               deleteTxMutation.mutate(tx.id)
                             }
                           }}

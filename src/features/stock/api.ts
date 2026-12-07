@@ -58,6 +58,17 @@ export function stepFor(unit: string) {
 
 export const fmt = (n: number) => String(Math.round(Number(n) * 1000) / 1000)
 
+/** Display-only: kg<1 → g, L<1 → ml, g>=1000 → kg, ml>=1000 → L. Stored unit is unchanged. */
+export function humanQty(n: number, unit: string): { value: string; unit: string } {
+  const v = Number(n) || 0, u = (unit || '').toLowerCase(), a = Math.abs(v)
+  if (u === 'kg' && a > 0 && a < 1) return { value: fmt(v * 1000), unit: 'g' }
+  if (u === 'l' && a > 0 && a < 1) return { value: fmt(v * 1000), unit: 'ml' }
+  if (u === 'g' && a >= 1000) return { value: fmt(v / 1000), unit: 'kg' }
+  if (u === 'ml' && a >= 1000) return { value: fmt(v / 1000), unit: 'L' }
+  return { value: fmt(v), unit: unit === 'l' ? 'L' : unit }
+}
+export const fmtQty = (n: number, unit: string) => { const h = humanQty(n, unit); return `${h.value} ${h.unit}` }
+
 const isMissing = (e: any) => /schema cache|does not exist|Could not find/i.test(e?.message || '')
 
 export function useStockItems() {
