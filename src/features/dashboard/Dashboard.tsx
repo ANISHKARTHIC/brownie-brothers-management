@@ -1,6 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase/client'
 import { useAuth } from '@/features/auth/AuthContext'
+import { ErrorNote } from '@/components/ui/ErrorNote'
+import { clickable } from '@/lib/a11y'
+import { useProducts } from '@/features/stock/pieces'
 import { useNavigate } from 'react-router-dom'
 import { format } from 'date-fns'
 import {
@@ -34,32 +37,31 @@ type LowItem = { id: string; name: string; unit: string; current_stock: number; 
 export function Dashboard() {
   const { profile } = useAuth()
   const navigate = useNavigate()
+  const { data: pieceProducts = [] } = useProducts()
   const { data: lowStock = [] } = useQuery<LowItem[]>({
     queryKey: ['stock-items', 'low'],
     queryFn: async () => {
-      const { data } = await (supabase as any).from('inventory_items').select('id,name,unit,current_stock,min_stock')
+      const { data, error } = await (supabase as any).from('inventory_items').select('id,name,unit,current_stock,min_stock')
+      if (error) throw error
       return ((data || []) as LowItem[]).filter((i) => Number(i.current_stock) <= Number(i.min_stock))
     },
   })
 
   // 1. Fetch all customers
-  const { data: customers = [], isLoading: isLoadingCustomers } = useQuery({
+  const { data: customers = [], isLoading: isLoadingCustomers, error: customersError, refetch: refetchCustomers } = useQuery({
     queryKey: ['dashboard_customers'],
     queryFn: async () => {
       const { data, error } = await supabase
         .from('customers')
         .select('id, name, phone, created_at')
         .order('name', { ascending: true })
-      if (error) {
-        console.error('Error loading customers:', error)
-        return []
-      }
+      if (error) throw error
       return data || []
     },
   })
 
   // 2. Fetch customer outstanding dues (strictly customers, NO store accounts)
-  const { data: outstandingList = [], isLoading: isLoadingOutstanding } = useQuery<OutstandingCustomer[]>({
+  const { data: outstandingList = [], isLoading: isLoadingOutstanding, error: outstandingError, refetch: refetchOutstanding } = useQuery<OutstandingCustomer[]>({
     queryKey: ['dashboard_customer_outstanding'],
     queryFn: async () => {
       const { data: entries, error } = await (supabase as any)
@@ -67,10 +69,7 @@ export function Dashboard() {
         .select('amount, customer_id, customers(id, name, phone)')
         .eq('is_settled', false)
 
-      if (error) {
-        console.error('Error fetching customer outstanding:', error)
-        return []
-      }
+      if (error) throw error
 
       const map: Record<string, OutstandingCustomer> = {}
       for (const row of entries || []) {
@@ -159,7 +158,7 @@ export function Dashboard() {
 
         {/* Total Customers Card */}
         <div
-          onClick={() => navigate('/customers')}
+          {...clickable(() => navigate('/customers'))}
           className="cursor-pointer bg-[#fffdfa] rounded-[1.75rem] p-5 sm:p-6 border border-[#eee3d9] shadow-[0_8px_24px_rgba(74,45,24,0.05)] hover:shadow-md press transition-all duration-200 flex flex-col justify-between"
         >
           <div className="flex items-start justify-between">
@@ -183,6 +182,25 @@ export function Dashboard() {
           </div>
         </div>
       </div>
+
+      {customersError && <ErrorNote what="customers" error={customersError} onRetry={() => refetchCustomers()} />}
+
+      {pieceProducts.length > 0 && (
+        <div>
+          <div className="flex items-center justify-between mb-3 px-1">
+            <h2 className="text-base font-bold text-[#3d2b20]">Pieces available</h2>
+            <button onClick={() => navigate('/stock')} className="text-xs font-semibold text-[#8b5a2b]">Manage</button>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+            {pieceProducts.map((p) => (
+              <button key={p.id} onClick={() => navigate('/stock')} className="press text-left bg-white rounded-2xl border border-[#eadfd4] p-4 shadow-sm">
+                <p className="text-sm font-semibold text-[#3f3027] truncate">{p.emoji} {p.name}</p>
+                <p className={`font-display text-3xl font-bold mt-1 leading-none ${p.hand === 0 ? 'text-[#b4382f]' : 'text-[#3d2b20]'}`}>{p.hand}<span className="text-xs font-medium text-gray-400 ml-1">pcs</span></p>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {lowStock.length > 0 && (
         <button
@@ -234,7 +252,9 @@ export function Dashboard() {
           </button>
         </div>
 
-        {isLoadingOutstanding ? (
+        {outstandingError ? (
+          <ErrorNote what="pending dues" error={outstandingError} onRetry={() => refetchOutstanding()} />
+        ) : isLoadingOutstanding ? (
           <div className="p-12 bg-white rounded-2xl border border-gray-100 text-center">
             <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#8b5a2b] border-t-transparent mx-auto" />
             <p className="text-xs text-gray-400 mt-3 font-medium">Checking customer balances...</p>
@@ -254,7 +274,7 @@ export function Dashboard() {
             {outstandingList.slice(0, 5).map((cust) => (
               <div
                 key={cust.id}
-                onClick={() => navigate(`/customers/${cust.id}`)}
+                {...clickable(() => navigate(`/customers/${cust.id}`))}
                 className="p-4 flex items-center justify-between hover:bg-gray-50/80 cursor-pointer transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase/client'
 import { Search, Plus, X, ChevronRight, Users } from 'lucide-react'
 import { useState } from 'react'
+import { ErrorNote } from '@/components/ui/ErrorNote'
 import { useNavigate } from 'react-router-dom'
 import { useDebounce } from '@/hooks/useDebounce'
 import type { Database } from '@/types/database.types'
@@ -17,7 +18,7 @@ export function CustomerList() {
   const [searchTerm, setSearchTerm] = useState('')
   const debouncedSearch = useDebounce(searchTerm, 300)
 
-  const { data: customers = [], isLoading } = useQuery<CustomerWithOutstanding[]>({
+  const { data: customers = [], isLoading, error: loadError, refetch } = useQuery<CustomerWithOutstanding[]>({
     queryKey: ['customers', debouncedSearch],
     queryFn: async () => {
       let query = supabase
@@ -30,10 +31,7 @@ export function CustomerList() {
       }
 
       const { data, error } = await query
-      if (error) {
-        console.error('Error fetching customers:', error)
-        return []
-      }
+      if (error) throw error
 
       // Fetch active outstanding balances for all customers
       const { data: outstanding, error: outError } = await (supabase as any)
@@ -41,9 +39,7 @@ export function CustomerList() {
         .select('customer_id, amount')
         .eq('is_settled', false)
 
-      if (outError) {
-        console.error('Error fetching customer outstanding:', outError)
-      }
+      if (outError) throw outError // never show customers as "owing nothing" because dues failed to load
 
       const totalsMap: Record<string, number> = {}
       if (outstanding) {
@@ -110,7 +106,9 @@ export function CustomerList() {
         </div>
       </div>
 
-      {isLoading ? (
+      {loadError ? (
+        <ErrorNote what="customers" error={loadError} onRetry={() => refetch()} />
+      ) : isLoading ? (
         <div className="flex justify-center py-16">
           <div className="h-7 w-7 animate-spin rounded-full border-4 border-[#8b5a2b] border-t-transparent" />
         </div>

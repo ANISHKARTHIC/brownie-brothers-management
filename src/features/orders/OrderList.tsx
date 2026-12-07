@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/Input'
 import { Button } from '@/components/ui/Button'
 import { Search, Plus, Clock, CheckCircle2, PackageOpen, Trash2, ChevronRight, XCircle, ChefHat } from 'lucide-react'
 import { useMemo, useState } from 'react'
+import { clickable } from '@/lib/a11y'
 import { useNavigate } from 'react-router-dom'
 import { useDebounce } from '@/hooks/useDebounce'
 import { format } from 'date-fns'
@@ -146,7 +147,7 @@ export function OrderList() {
               {orders?.map(order => (
                 <div 
                   key={order.id} 
-                  onClick={() => navigate(`/orders/${order.id}`)}
+                  {...clickable(() => navigate(`/orders/${order.id}`))}
                   className="bg-white border border-gray-100 rounded-xl p-4 shadow-sm active:bg-gray-50 transition-colors"
                 >
                   <div className="flex justify-between items-start mb-3">
@@ -218,7 +219,7 @@ export function OrderList() {
                     <tr 
                       key={order.id} 
                       className="hover:bg-gray-50/50 transition-colors cursor-pointer group"
-                      onClick={() => navigate(`/orders/${order.id}`)}
+                      {...clickable(() => navigate(`/orders/${order.id}`))}
                     >
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="flex items-center gap-3">

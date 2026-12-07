@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { askConfirm } from '@/components/ui/Confirm'
+import { ErrorNote } from '@/components/ui/ErrorNote'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase/client'
 import { useAuth } from '@/features/auth/AuthContext'
@@ -155,17 +156,14 @@ export function Accounts() {
   const [ledgerFilter, setLedgerFilter] = useState<string>('ALL')
 
   // 1. Fetch all store accounts
-  const { data: accounts = [], isLoading: isLoadingAccounts } = useQuery<Account[]>({
+  const { data: accounts = [], isLoading: isLoadingAccounts, error: accountsError, refetch: refetchAccounts } = useQuery<Account[]>({
     queryKey: ['store_accounts'],
     queryFn: async () => {
       const { data, error } = await (supabase as any)
         .from('store_accounts')
         .select('*')
         .order('created_at', { ascending: true })
-      if (error) {
-        console.error('Error loading store accounts:', error)
-        return []
-      }
+      if (error) throw error
       return data || []
     },
   })
@@ -192,17 +190,14 @@ export function Accounts() {
   })
 
   // 3. Fetch all account ledger transactions
-  const { data: transactions = [], isLoading: isLoadingTx } = useQuery<Transaction[]>({
+  const { data: transactions = [], isLoading: isLoadingTx, error: txError, refetch: refetchTx } = useQuery<Transaction[]>({
     queryKey: ['account_transactions'],
     queryFn: async () => {
       const { data, error } = await (supabase as any)
         .from('account_transactions')
         .select(`*, profiles ( full_name ), store_accounts ( name )`)
         .order('created_at', { ascending: false })
-      if (error) {
-        console.error('Error loading account transactions:', error)
-        return []
-      }
+      if (error) throw error
       return data || []
     },
   })
@@ -294,6 +289,7 @@ export function Accounts() {
 
   return (
     <div className="p-4 md:p-8 max-w-5xl mx-auto space-y-5 sm:space-y-6">
+      {(accountsError || txError) && <ErrorNote what="accounts" error={accountsError || txError} onRetry={() => { refetchAccounts(); refetchTx() }} />}
       {/* Header */}
       <div className="flex items-center justify-between gap-3">
         <div>

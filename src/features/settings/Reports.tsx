@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase/client'
+import { ErrorNote } from '@/components/ui/ErrorNote'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { startOfDay, endOfDay, subDays, format } from 'date-fns'
 import { TrendingUp, BarChart3, IndianRupee, AlertCircle } from 'lucide-react'
@@ -7,7 +8,7 @@ import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 
 export function Reports() {
   // Fetch true revenue from payments for today
-  const { data: todayPayments, isLoading: isLoadingPayments } = useQuery({
+  const { data: todayPayments, isLoading: isLoadingPayments, error: payErr, refetch: refetchPay } = useQuery({
     queryKey: ['reports_payments_today'],
     queryFn: async () => {
       const todayStart = startOfDay(new Date()).toISOString()
@@ -41,7 +42,7 @@ export function Reports() {
     }
   })
 
-  const { data: todayOrders, isLoading: isLoadingOrders } = useQuery({
+  const { data: todayOrders, isLoading: isLoadingOrders, error: ordErr, refetch: refetchOrd } = useQuery({
     queryKey: ['reports_orders_today'],
     queryFn: async () => {
       const todayStart = startOfDay(new Date()).toISOString()
@@ -98,9 +99,11 @@ export function Reports() {
                                        .reduce((sum, order) => sum + (order.total || 0), 0) || 0
 
   const isLoading = isLoadingPayments || isLoadingOrders
+  const loadError = payErr || ordErr
 
   return (
     <div className="p-4 md:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in duration-500">
+      {loadError && <ErrorNote what="today’s figures" error={loadError} onRetry={() => { refetchPay(); refetchOrd() }} />}
       <header className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight text-gray-900 flex items-center">
