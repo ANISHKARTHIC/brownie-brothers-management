@@ -24,6 +24,7 @@ import { Accounts } from '@/features/accounts/Accounts'
 
 import { CustomerForm } from '@/features/customers/CustomerForm'
 import { CustomerDetails } from '@/features/customers/CustomerDetails'
+import { CustomerStatement } from '@/features/customers/CustomerStatement'
 import { ProductForm } from '@/features/products/ProductForm'
 import { ProductDetails } from '@/features/products/ProductDetails'
 
@@ -94,6 +95,7 @@ export default function App() {
               <Route path="orders/:id" element={<OrderDetails />} />
               <Route path="customers" element={<CustomerList />} />
               <Route path="customers/new" element={<CustomerForm />} />
+              <Route path="customers/:id/statement" element={<CustomerStatement />} />
               <Route path="customers/:id" element={<CustomerDetails />} />
               <Route path="products" element={<ProductList />} />
               <Route path="stock" element={<Stock />} />
