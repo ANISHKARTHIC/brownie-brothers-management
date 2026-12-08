@@ -300,6 +300,13 @@ export function Accounts() {
             Track split cash, bank, and customer outstanding
           </p>
         </div>
+        <div className="flex items-center gap-2">
+        <Button
+          onClick={() => navigate('/accounts/statement')}
+          className="bg-white border border-[#8b5a2b] text-[#8b5a2b] rounded-2xl text-xs md:text-sm py-2 sm:py-2.5 px-3 sm:px-4 active:scale-95 transition-transform"
+        >
+          Statement
+        </Button>
         <Button
           onClick={() => setAddModal(true)}
           className="bg-[#8b5a2b] hover:bg-[#6b4423] text-white rounded-2xl shadow-sm text-xs md:text-sm py-2 sm:py-2.5 px-3 sm:px-4 active:scale-95 transition-transform"
@@ -307,6 +314,7 @@ export function Accounts() {
           <Plus className="h-4 w-4 mr-1" />
           Add Account
         </Button>
+        </div>
       </div>
 
       {/* Grand Total Hero Card */}

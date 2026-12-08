@@ -421,14 +421,6 @@ export function CustomerDetails() {
                   <Plus className="h-4 w-4 mr-1.5" />
                   Add New Entry
                 </Button>
-                <Button
-                  type="button"
-                  onClick={() => navigate(`/customers/${id}/statement`)}
-                  className="w-full sm:w-auto bg-white border border-[#8b5a2b] text-[#8b5a2b] rounded-2xl text-xs sm:text-sm font-bold py-3 active:scale-95 transition-transform"
-                >
-                  <FileText className="h-4 w-4 mr-1.5" />
-                  Statement
-                </Button>
               </div>
             </div>
           </div>
